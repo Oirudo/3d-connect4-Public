@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>立体四目 4×4×4 AI（縦持ち）</title>
+  <style>
+    :root{
+      --bg:#8c8c8c;         /* 背景グレー */
+      --panel:#1a1a1a;
+      --panel2:#242424;
+      --text:#f2f2f2;
+      --muted:#bdbdbd;
+      --wood1:#6a4a2f;
+      --wood2:#4f3724;
+      --wood3:#7b5637;
+      --rod1:#7a5a39;
+      --rod2:#5a4028;
+      --accent:#ffda6a;
+      --good:#74ff8a;
+      --bad:#ff6b6b;
+    }
+    html,body{height:100%; margin:0; background:var(--bg); font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;}
+    body{overflow:hidden; touch-action:manipulation;}
+
+    .wrap{
+      height:100%;
+      display:flex;
+      flex-direction:column;
+      padding: env(safe-area-inset-top) 10px env(safe-area-inset-bottom) 10px;
+      box-sizing:border-box;
+      gap:10px;
+    }
+    .top{
+      background: linear-gradient(180deg, rgba(0,0,0,.55), rgba(0,0,0,.35));
+      border-radius:14px;
+      padding:10px;
+      color:var(--text);
+      box-shadow: 0 6px 18px rgba(0,0,0,.25);
+    }
+    .row{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex-wrap:wrap;
+    }
+    .row + .row{ margin-top:8px; }
+
+    select, button, input[type="range"]{
+      -webkit-tap-highlight-color: transparent;
+    }
+    select{
+      background:var(--panel2);
+      color:var(--text);
+      border:1px solid rgba(255,255,255,.12);
+      padding:8px 10px;
+      border-radius:10px;
+      font-size:14px;
+      outline:none;
+    }
+    button{
+      background:var(--panel);
+      color:var(--text);
+      border:1px solid rgba(255,255,255,.12);
+      padding:9px 12px;
+      border-radius:12px;
+      font-size:14px;
+      font-weight:650;
+      outline:none;
+      box-shadow: 0 4px 10px rgba(0,0,0,.18);
+    }
+    button:active{ transform: translateY(1px); }
+    button.primary{
+      border-color: rgba(255,218,106,.55);
+      box-shadow: 0 6px 16px rgba(0,0,0,.22);
+    }
+    button.good{ border-color: rgba(116,255,138,.6); }
+    button.bad{ border-color: rgba(255,107,107,.6); }
+
+    .status{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+      font-size:13px;
+      color:var(--muted);
+    }
+    .status b{ color: var(--text); font-weight:800; }
+    .pill{
+      padding:4px 9px;
+      border-radius:999px;
+      background: rgba(0,0,0,.25);
+      border:1px solid rgba(255,255,255,.12);
+      color: var(--text);
+      font-size:12px;
+      white-space:nowrap;
+    }
+    .canvasBox{
+      flex:1;
+      min-height: 0;
+      background: rgba(0,0,0,.18);
+      border-radius:16px;
+      overflow:hidden;
+      box-shadow: 0 10px 24px rgba(0,0,0,.25);
+      position:relative;
+    }
+    canvas{ width:100%; height:100%; display:block; }
+
+    .hintToast{
+      position:absolute;
+      left:50%;
+      transform:translateX(-50%);
+      bottom:10px;
+      background: rgba(0,0,0,.65);
+      color: var(--text);
+      padding:8px 10px;
+      border-radius:12px;
+      border:1px solid rgba(255,255,255,.15);
+      font-size:13px;
+      pointer-events:none;
+      opacity:0;
+      transition: opacity .18s ease;
+      max-width:92%;
+      text-align:center;
+    }
+    .hintToast.show{ opacity:1; }
+
+    .small{
+      font-size:12px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .kbd{
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(255,255,255,.10);
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,.12);
+      color: var(--text);
+      font-size: 12px;
+      white-space:nowrap;
+    }
+    .spacer{ flex:1; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="row">
+      <div class="pill" id="turnPill">手番: -</div>
+      <div class="pill" id="modePill">AI: -</div>
+      <div class="spacer"></div>
+      <button id="btnUndo">戻す</button>
+      <button id="btnReset" class="bad">リセット</button>
+    </div>
+
+    <div class="row">
+      <label style="display:flex; align-items:center; gap:8px;">
+        <span class="pill">AIモード</span>
+        <select id="aiMode">
+          <option value="perfect">最善手（探索）</option>
+          <option value="h1">法則AI Lv1（気まぐれ）</option>
+          <option value="h2">法則AI Lv2（ブロック重視）</option>
+          <option value="h3">法則AI Lv3（勝ち/ブロック+少し先読み）</option>
+          <option value="h4">法則AI Lv4（脅威作り+先読み）</option>
+          <option value="h5">法則AI Lv5（かなり強い法則）</option>
+        </select>
+      </label>
+
+      <button id="btnHint" class="primary good">最善手表示</button>
+
+      <label style="display:flex; align-items:center; gap:8px;">
+        <span class="pill">視点</span>
+        <input id="yaw" type="range" min="-40" max="40" value="12" />
+      </label>
+    </div>
+
+    <div class="status">
+      <div>黒=先手 / 白=後手　｜　タップで玉を落とす（16本の棒）</div>
+      <div class="pill" id="msg">準備OK</div>
+    </div>
+    <div class="small">
+      ※「最善手（探索）」は反復深化探索で最善手に近づけます（端末性能と局面によって読みの深さが変わります）。終盤は読み切りになりやすいです。
+    </div>
+  </div>
+
+  <div class="canvasBox">
+    <canvas id="cv"></canvas>
+    <div class="hintToast" id="toast">ヒント</div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ====== 立体四目：4×4×4（重力あり：x,y列に落としてzが積まれる） ======
+  const N = 4;
+  const COLS = N*N;         // 16 columns
+  const CELLS = 64;         // 4*4*4
+  const MAX_MOVES = CELLS;
+
+  // ビットボード（BigInt）で管理：黒bb[0], 白bb[1]
+  let bb = [0n, 0n];         // occupancy per player
+  let heights = new Int8Array(COLS); // 各列の高さ 0..4
+  let turn = 0;              // 0=黒, 1=白
+  let gameOver = false;
+  let winner = -1;           // -1 none, 0 black, 1 white, 2 draw
+  let lastMove = -1;         // column index 0..15
+  let hintMove = -1;         // column index highlight
+  let busyAI = false;
+
+  // 履歴
+  const history = []; // {bb0,bb1, heights:Array, turn, lastMove, winner, gameOver}
+
+  // ====== 勝利ライン（BigInt mask）生成 ======
+  const WIN_MASKS = buildWinMasks();
+
+  function idx(x,y,z){ return x + N*y + (N*N)*z; } // 0..63
+  function bitAt(i){ return 1n << BigInt(i); }
+  function occAll(){ return bb[0] | bb[1]; }
+
+  function buildWinMasks(){
+    const masks = [];
+    // 方向（重複回避のため、辞書順で正方向だけ採用）
+    const dirs = [];
+    for(let dx=-1; dx<=1; dx++){
+      for(let dy=-1; dy<=1; dy++){
+        for(let dz=-1; dz<=1; dz++){
+          if(dx===0 && dy===0 && dz===0) continue;
+          // 正方向の代表だけ：最初に非0な成分が正
+          const arr = [dx,dy,dz];
+          let ok = false;
+          for(let k=0;k<3;k++){
+            if(arr[k]!==0){
+              ok = arr[k] > 0;
+              break;
+            }
+          }
+          if(ok) dirs.push([dx,dy,dz]);
+        }
+      }
+    }
+    // 全始点から長さ4を作る
+    for(let x=0;x<N;x++){
+      for(let y=0;y<N;y++){
+        for(let z=0;z<N;z++){
+          for(const [dx,dy,dz] of dirs){
+            const x3 = x + dx*3, y3 = y + dy*3, z3 = z + dz*3;
+            if(x3<0||x3>=N||y3<0||y3>=N||z3<0||z3>=N) continue;
+            let m = 0n;
+            for(let t=0;t<4;t++){
+              const xi = x + dx*t, yi = y + dy*t, zi = z + dz*t;
+              m |= bitAt(idx(xi,yi,zi));
+            }
+            masks.push(m);
+          }
+        }
+      }
+    }
+    return masks;
+  }
+
+  function isWin(playerBB){
+    for(const m of WIN_MASKS){
+      if((playerBB & m) === m) return true;
+    }
+    return false;
+  }
+
+  function isDraw(){
+    return countBits(occAll()) === MAX_MOVES;
+  }
+
+  function countBits(x){
+    // BigInt popcount (simple)
+    let c = 0;
+    while(x){
+      x &= (x - 1n);
+      c++;
+    }
+    return c;
+  }
+
+  function colToXY(c){
+    const x = c % N;
+    const y = (c / N) | 0;
+    return [x,y];
+  }
+
+  function canPlay(col){
+    return heights[col] < N && !gameOver && !busyAI;
+  }
+
+  function play(col){
+    if(!canPlay(col)) return false;
+    pushHistory();
+
+    const [x,y] = colToXY(col);
+    const z = heights[col];
+    const i = idx(x,y,z);
+    const b = bitAt(i);
+
+    if((occAll() & b) !== 0n) return false; // safety
+    bb[turn] |= b;
+    heights[col]++;
+
+    lastMove = col;
+    hintMove = -1;
+
+    // 判定
+    if(isWin(bb[turn])){
+      gameOver = true;
+      winner = turn;
+    }else if(isDraw()){
+      gameOver = true;
+      winner = 2;
+    }else{
+      turn ^= 1;
+    }
+    updateUI();
+    redraw();
+    return true;
+  }
+
+  function pushHistory(){
+    history.push({
+      bb0: bb[0], bb1: bb[1],
+      heights: Int8Array.from(heights),
+      turn, lastMove, winner, gameOver
+    });
+  }
+
+  function undo(){
+    if(history.length===0 || busyAI) return;
+    const s = history.pop();
+    bb[0]=s.bb0; bb[1]=s.bb1;
+    heights = Int8Array.from(s.heights);
+    turn=s.turn; lastMove=s.lastMove; winner=s.winner; gameOver=s.gameOver;
+    hintMove = -1;
+    updateUI();
+    redraw();
+  }
+
+  function reset(){
+    bb=[0n,0n];
+    heights = new Int8Array(COLS);
+    turn=0; gameOver=false; winner=-1; lastMove=-1; hintMove=-1;
+    history.length = 0;
+    updateUI("リセットしました");
+    redraw();
+  }
+
+  // ====== AI（6モード） ======
+  // perfect: 反復深化 + αβ + 置換表（時間制限）
+  // h1..h5: 法則ベース（強さ違い）
+  const TT = new Map(); // transposition: key -> {depth, score, best}
+  function posKey(bb0, bb1, t){
+    // BigIntを文字列化（軽量ではないが1ファイルで簡潔に）
+    return bb0.toString(16) + "|" + bb1.toString(16) + "|" + t;
+  }
+
+  function legalMoves(heightsArr){
+    const moves = [];
+    for(let c=0;c<COLS;c++){
+      if(heightsArr[c] < N) moves.push(c);
+    }
+    return moves;
+  }
+
+  function applyMoveToState(state, col){
+    // state: {bb0,bb1, heights(Int8Array), turn}
+    const {turn} = state;
+    const heights2 = Int8Array.from(state.heights);
+    const [x,y] = colToXY(col);
+    const z = heights2[col];
+    const i = idx(x,y,z);
+    const b = bitAt(i);
+    const bb0 = state.bb0;
+    const bb1 = state.bb1;
+    if(( (bb0|bb1) & b) !== 0n) return null;
+    heights2[col]++;
+
+    if(turn===0){
+      return { bb0: (bb0|b), bb1, heights: heights2, turn: 1 };
+    }else{
+      return { bb0, bb1: (bb1|b), heights: heights2, turn: 0 };
+    }
+  }
+
+  function terminalScore(state, ply){
+    const me = (state.turn===0) ? state.bb1 : state.bb0; // 直前に置いた側
+    // 直前の手番が勝ったなら、現手番側は負け
+    if(isWin(me)){
+      // 負けを避けるため、より早い勝ち/遅い負けを反映
+      return -100000 + ply;
+    }
+    const full = countBits(state.bb0|state.bb1) === MAX_MOVES;
+    if(full) return 0;
+    return null;
+  }
+
+  function evalHeuristic(state){
+    // 法則AI用・探索の評価関数（軽い）
+    // 自分(手番)が良いほどプラス
+    const myBB = state.turn===0 ? state.bb0 : state.bb1;
+    const opBB = state.turn===0 ? state.bb1 : state.bb0;
+
+    // 勝利が近いライン（自分の石が多く、相手が混ざってない）を加点
+    let score = 0;
+    for(const m of WIN_MASKS){
+      const my = myBB & m;
+      const op = opBB & m;
+      if(op!==0n && my!==0n) continue; // 両者混在は無視
+      const myc = popcountSmall(my);
+      const opc = popcountSmall(op);
+      if(opc===0){
+        // 自分の潜在ライン
+        if(my c===3) score += 600;
+        else if(myc===2) score += 120;
+        else if(myc===1) score += 18;
+      }else if(myc===0){
+        // 相手の潜在ライン（危険）
+        if(opc===3) score -= 650;
+        else if(opc===2) score -= 140;
+        else if(opc===1) score -= 20;
+      }
+    }
+
+    // 中央寄り（x,yが中央に近い列）を少し評価
+    // columns: x,y in 0..3, center preference: distance from 1.5
+    for(let c=0;c<COLS;c++){
+      const h = state.heights[c];
+      if(h===0) continue;
+      const [x,y]=colToXY(c);
+      const cx = Math.abs(x-1.5), cy=Math.abs(y-1.5);
+      const center = 3.0 - (cx+cy); // 0..3-ish
+      // その列に置かれた個数に応じて少しだけ
+      score += center * 2 * (h*0.15);
+    }
+
+    return score|0;
+  }
+
+  function popcountSmall(x){
+    // BigInt popcount (small helper)
+    let c = 0;
+    while(x){
+      x &= (x - 1n);
+      c++;
+    }
+    return c;
+  }
+
+  function orderMoves(state, moves){
+    // 強い順に並べる：中央→勝ち→ブロック→その他
+    const scored = moves.map(c => [c, quickMoveScore(state, c)]);
+    scored.sort((a,b)=> b[1]-a[1]);
+    return scored.map(v=>v[0]);
+  }
+
+  function quickMoveScore(state, col){
+    const next = applyMoveToState(state, col);
+    if(!next) return -999999;
+    // 置いた側が即勝ちなら超優先
+    const placedSideBB = (state.turn===0) ? next.bb0 : next.bb1;
+    if(isWin(placedSideBB)) return 999999;
+
+    // 相手の即勝ちを防ぐか
+    const oppState = { ...next };
+    // 相手が次に勝てる手があるか調べ、ブロックになってれば加点
+    const oppMoves = legalMoves(oppState.heights);
+    let oppWinExists = false;
+    for(const oc of oppMoves){
+      const nn = applyMoveToState(oppState, oc);
+      if(!nn) continue;
+      const oppPlacedBB = (oppState.turn===0) ? nn.bb0 : nn.bb1;
+      if(isWin(oppPlacedBB)){ oppWinExists = true; break; }
+    }
+    // 中央寄り加点
+    const [x,y]=colToXY(col);
+    const cx = Math.abs(x-1.5), cy=Math.abs(y-1.5);
+    const center = 3.0 - (cx+cy);
+    return (oppWinExists ? 4000 : 0) + (center*20);
+  }
+
+  function negamax(state, depth, alpha, beta, ply, deadlineMs){
+    const now = performance.now();
+    if(now > deadlineMs) return {score: null, best: -1, aborted:true};
+
+    const tsc = terminalScore(state, ply);
+    if(tsc !== null) return {score: tsc, best:-1, aborted:false};
+    if(depth === 0){
+      return {score: evalHeuristic(state), best:-1, aborted:false};
+    }
+
+    const key = posKey(state.bb0, state.bb1, state.turn);
+    const tt = TT.get(key);
+    if(tt && tt.depth >= depth){
+      return {score: tt.score, best: tt.best, aborted:false};
+    }
+
+    let bestMove = -1;
+    let bestScore = -Infinity;
+
+    const moves0 = legalMoves(state.heights);
+    const moves = orderMoves(state, moves0);
+
+    for(const c of moves){
+      const child = applyMoveToState(state, c);
+      if(!child) continue;
+
+      const r = negamax(child, depth-1, -beta, -alpha, ply+1, deadlineMs);
+      if(r.aborted) return {score:null, best:-1, aborted:true};
+
+      const score = -r.score;
+      if(score > bestScore){
+        bestScore = score;
+        bestMove = c;
+      }
+      alpha = Math.max(alpha, score);
+      if(alpha >= beta) break;
+    }
+
+    TT.set(key, {depth, score:bestScore, best:bestMove});
+    return {score: bestScore, best: bestMove, aborted:false};
+  }
+
+  async function aiMove(){
+    if(gameOver || busyAI) return;
+    const mode = aiMode.value;
+    setMsg("AI思考中…");
+    busyAI = true;
+    redraw();
+
+    // 少しUIに呼吸を与える
+    await new Promise(r => setTimeout(r, 10));
+
+    let move = -1;
+    const state = { bb0: bb[0], bb1: bb[1], heights: Int8Array.from(heights), turn };
+
+    if(mode === "perfect"){
+      move = findBestMoveIterDeep(state, 900); // 0.9秒（iPhone想定）
+    }else{
+      move = pickHeuristicMove(state, mode);
+    }
+
+    busyAI = false;
+    if(move >= 0){
+      play(move);
+      if(!gameOver){
+        setMsg("あなたの番");
+      }
+    }else{
+      setMsg("AIが手を選べませんでした（盤面チェック）");
+    }
+  }
+
+  function findBestMoveIterDeep(state, timeBudgetMs){
+    // 反復深化：深さ1→… 途中で時間切れなら最後に確定したbestを返す
+    const start = performance.now();
+    const deadline = start + timeBudgetMs;
+
+    // まず即勝ち/即ブロックを優先チェック（時間節約）
+    const fast = fastTacticalMove(state);
+    if(fast !== -1) return fast;
+
+    let best = -1;
+    let bestScore = -Infinity;
+
+    const empties = MAX_MOVES - countBits(state.bb0|state.bb1);
+    const maxDepth = Math.min(empties, 16); // iPhoneで暴走しない上限（必要なら上げてOK）
+
+    // 置換表は局面が変わるごとに大きくなるので、ほどほどに掃除
+    if(TT.size > 90000) TT.clear();
+
+    for(let d=1; d<=maxDepth; d++){
+      const now = performance.now();
+      if(now > deadline) break;
+
+      const r = negamax(state, d, -1e9, 1e9, 0, deadline);
+      if(r.aborted || r.score === null) break;
+
+      best = r.best;
+      bestScore = r.score;
+
+      // 明確な勝ちが見えたら早期終了
+      if(bestScore > 90000) break;
+    }
+
+    // どれも出なかった場合は中央寄り合法手
+    if(best === -1){
+      const moves = legalMoves(state.heights);
+      moves.sort((a,b)=> quickMoveScore(state,b)-quickMoveScore(state,a));
+      best = moves[0] ?? -1;
+    }
+    return best;
+  }
+
+  function fastTacticalMove(state){
+    const moves = legalMoves(state.heights);
+    // 1) 自分が即勝ち
+    for(const c of moves){
+      const next = applyMoveToState(state, c);
+      if(!next) continue;
+      const myPlaced = (state.turn===0) ? next.bb0 : next.bb1;
+      if(isWin(myPlaced)) return c;
+    }
+    // 2) 相手の即勝ちをブロック
+    // 相手視点で「次に勝てる手」を列挙し、それを塞げるなら取る
+    const blocks = [];
+    for(const c of moves){
+      const next = applyMoveToState(state, c);
+      if(!next) continue;
+      const opp = next; // 相手手番
+      const oppMoves = legalMoves(opp.heights);
+      let oppWin = false;
+      for(const oc of oppMoves){
+        const nn = applyMoveToState(opp, oc);
+        if(!nn) continue;
+        const oppPlaced = (opp.turn===0) ? nn.bb0 : nn.bb1;
+        if(isWin(oppPlaced)){ oppWin = true; break; }
+      }
+      if(!oppWin){
+        // 「自分が置いた結果、相手即勝ちが消える」ならブロック候補
+        // ただし元から相手即勝ちがない場合も入るので、あとでスコアで
+        blocks.push(c);
+      }
+    }
+    // 元局面で相手即勝ちが存在するなら、その時だけブロックを採用
+    let oppWinExists = false;
+    const oppState = { ...state, turn: state.turn^1 };
+    const oppMoves0 = legalMoves(state.heights);
+    for(const oc of oppMoves0){
+      // 相手が今置ける手として検査（turnだけ入れ替えたstateに適用）
+      const nn = applyMoveToState(oppState, oc);
+      if(!nn) continue;
+      const oppPlaced = (oppState.turn===0) ? nn.bb0 : nn.bb1;
+      if(isWin(oppPlaced)){ oppWinExists = true; break; }
+    }
+    if(oppWinExists && blocks.length){
+      blocks.sort((a,b)=> quickMoveScore(state,b)-quickMoveScore(state,a));
+      return blocks[0];
+    }
+    return -1;
+  }
+
+  function pickHeuristicMove(state, mode){
+    const moves = legalMoves(state.heights);
+    if(moves.length===0) return -1;
+
+    // 強さテーブル
+    const lvl = ({h1:1,h2:2,h3:3,h4:4,h5:5})[mode] || 3;
+
+    // まず勝てるなら勝つ
+    for(const c of moves){
+      const next = applyMoveToState(state, c);
+      if(!next) continue;
+      const placed = (state.turn===0) ? next.bb0 : next.bb1;
+      if(isWin(placed)) return c;
+    }
+
+    // Lv2以上：相手の即勝ちブロック
+    if(lvl >= 2){
+      const blocks = [];
+      for(const c of moves){
+        const next = applyMoveToState(state, c);
+        if(!next) continue;
+        // 相手の即勝ちが残るか？
+        const oppMoves = legalMoves(next.heights);
+        let oppWin = false;
+        for(const oc of oppMoves){
+          const nn = applyMoveToState(next, oc);
+          if(!nn) continue;
+          const oppPlaced = (next.turn===0) ? nn.bb0 : nn.bb1;
+          if(isWin(oppPlaced)){ oppWin = true; break; }
+        }
+        if(!oppWin) blocks.push(c);
+      }
+      if(blocks.length){
+        blocks.sort((a,b)=> quickMoveScore(state,b)-quickMoveScore(state,a));
+        // Lv2: 上位からランダム気味
+        if(lvl===2) return blocks[(Math.random()*Math.min(3,blocks.length))|0];
+        return blocks[0];
+      }
+    }
+
+    // Lv3以上：浅い探索（1〜3手先）
+    if(lvl >= 3){
+      const depth = (lvl===3 ? 2 : (lvl===4 ? 3 : 4));
+      const budget = (lvl===3 ? 120 : (lvl===4 ? 220 : 360)); // ms
+      const best = findBestMoveIterDeep(state, budget + 0); // 軽量に流用
+      if(best !== -1) return best;
+    }
+
+    // Lv1/ fallback：中央寄り＋少しランダム
+    moves.sort((a,b)=> quickMoveScore(state,b)-quickMoveScore(state,a));
+    if(lvl===1){
+      const k = Math.min(6, moves.length);
+      return moves[(Math.random()*k)|0];
+    }
+    return moves[0];
+  }
+
+  // ====== UI / Canvas 描画 ======
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  const toast = document.getElementById("toast");
+
+  const aiMode = document.getElementById("aiMode");
+  const turnPill = document.getElementById("turnPill");
+  const modePill = document.getElementById("modePill");
+  const msg = document.getElementById("msg");
+  const yaw = document.getElementById("yaw");
+
+  document.getElementById("btnUndo").addEventListener("click", () => { undo(); });
+  document.getElementById("btnReset").addEventListener("click", () => { reset(); });
+  document.getElementById("btnHint").addEventListener("click", async () => {
+    if(gameOver || busyAI) return;
+    setMsg("最善手を計算中…");
+    busyAI = true;
+    redraw();
+    await new Promise(r=>setTimeout(r,10));
+    const state = { bb0: bb[0], bb1: bb[1], heights: Int8Array.from(heights), turn };
+    const best = findBestMoveIterDeep(state, 650);
+    busyAI = false;
+    if(best !== -1){
+      hintMove = best;
+      const [x,y] = colToXY(best);
+      showToast(`最善手ヒント: 列 (${x+1},${y+1}) に落とす（棒を光らせます）`);
+    }else{
+      showToast("ヒント計算に失敗（盤面）");
+    }
+    updateUI();
+    redraw();
+  });
+
+  aiMode.addEventListener("change", () => {
+    modePill.textContent = "AI: " + aiMode.options[aiMode.selectedIndex].text;
+  });
+
+  function setMsg(text){
+    msg.textContent = text;
+  }
+  function showToast(text){
+    toast.textContent = text;
+    toast.classList.add("show");
+    setTimeout(()=>toast.classList.remove("show"), 1600);
+  }
+
+  function updateUI(extra){
+    // 手番表示
+    if(gameOver){
+      if(winner===2){
+        turnPill.textContent = "引き分け";
+        turnPill.style.borderColor = "rgba(255,255,255,.2)";
+      }else{
+        turnPill.textContent = (winner===0 ? "黒の勝ち" : "白の勝ち");
+        turnPill.style.borderColor = "rgba(255,218,106,.6)";
+      }
+    }else{
+      turnPill.textContent = (turn===0 ? "手番: 黒（あなた）" : "手番: 白（AI）");
+      turnPill.style.borderColor = "rgba(255,255,255,.12)";
+    }
+    modePill.textContent = "AI: " + aiMode.options[aiMode.selectedIndex].text;
+
+    if(extra) setMsg(extra);
+    else{
+      if(gameOver){
+        setMsg(winner===2 ? "引き分けです" : "決着！");
+      }else{
+        setMsg(turn===0 ? "あなたの番（黒）" : "AIの番（白）");
+      }
+    }
+  }
+
+  function resize(){
+    const box = cv.parentElement.getBoundingClientRect();
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    cv.width = Math.floor(box.width * dpr);
+    cv.height = Math.floor(box.height * dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    redraw();
+  }
+  window.addEventListener("resize", resize);
+
+  // ====== 3Dっぽい投影（isometric-ish + yaw） ======
+  function proj(x,y,z){
+    // x,y,z in board coordinates
+    const yawDeg = +yaw.value;
+    const a = yawDeg * Math.PI/180;
+    const cos = Math.cos(a), sin = Math.sin(a);
+
+    // 回転（y軸回りっぽく：x-zの混合）
+    const xr = x*cos - y*sin*0.15;
+    const yr = y*cos + x*sin*0.15;
+    const zr = z;
+
+    // isometric
+    const isoX = (xr - yr) * 0.95;
+    const isoY = (xr + yr) * 0.55 - zr*1.15;
+
+    // 画面スケール
+    const w = cv.clientWidth, h = cv.clientHeight;
+    const scale = Math.min(w, h) * 0.12;
+    const cx = w*0.5, cy = h*0.62;
+    return [cx + isoX*scale, cy + isoY*scale];
+  }
+
+  // 列（棒）のタップ判定用：各(x,y)の先端近傍を保存
+  let colScreen = []; // {x,y, sx,sy, r}
+  function rebuildColScreen(){
+    colScreen = [];
+    for(let y=0;y<N;y++){
+      for(let x=0;x<N;x++){
+        const col = x + N*y;
+        const topZ = N + 0.20;
+        const [sx,sy] = proj(x-1.5, y-1.5, topZ);
+        const r = Math.min(cv.clientWidth, cv.clientHeight) * 0.05;
+        colScreen.push({col, x, y, sx, sy, r});
+      }
+    }
+  }
+
+  function pickColumnFromTap(px,py){
+    // もっとも近い棒先端を拾う
+    let best = -1;
+    let bestD = 1e9;
+    for(const p of colScreen){
+      const dx = px - p.sx, dy = py - p.sy;
+      const d = dx*dx + dy*dy;
+      if(d < bestD && d < p.r*p.r){
+        bestD = d;
+        best = p.col;
+      }
+    }
+    return best;
+  }
+
+  // タッチ/クリック
+  function pointerPos(ev){
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left);
+    const y = (ev.clientY - r.top);
+    return [x,y];
+  }
+
+  cv.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    if(gameOver || busyAI) return;
+    if(turn !== 0) return; // あなたは黒固定
+    const [x,y] = pointerPos(ev);
+    const col = pickColumnFromTap(x,y);
+    if(col >= 0){
+      if(play(col)){
+        // AIの手番になったら動かす
+        if(!gameOver && turn===1){
+          aiMove();
+        }
+      }
+    }
+  }, {passive:false});
+
+  // ====== 描画パーツ ======
+  function drawBackground(){
+    const w = cv.clientWidth, h = cv.clientHeight;
+    // ほんのりグラデ
+    const g = ctx.createLinearGradient(0,0,0,h);
+    g.addColorStop(0, "#9a9a9a");
+    g.addColorStop(1, "#7f7f7f");
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,w,h);
+  }
+
+  function drawWoodBase(){
+    // 木の土台（上面＋側面）
+    const w = cv.clientWidth, h = cv.clientHeight;
+
+    // 盤の四隅を投影
+    const p00 = proj(-1.8, -1.8, 0);
+    const p30 = proj( 1.8, -1.8, 0);
+    const p33 = proj( 1.8,  1.8, 0);
+    const p03 = proj(-1.8,  1.8, 0);
+
+    // 影（床に落ちる）
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.moveTo(p00[0], p00[1]+18);
+    ctx.lineTo(p30[0], p30[1]+18);
+    ctx.lineTo(p33[0], p33[1]+18);
+    ctx.lineTo(p03[0], p03[1]+18);
+    ctx.closePath();
+    ctx.filter = "blur(10px)";
+    ctx.fill();
+    ctx.filter = "none";
+    ctx.restore();
+
+    // 側面
+    const depth = 22;
+    ctx.beginPath();
+    ctx.moveTo(p00[0], p00[1]);
+    ctx.lineTo(p30[0], p30[1]);
+    ctx.lineTo(p30[0], p30[1]+depth);
+    ctx.lineTo(p00[0], p00[1]+depth);
+    ctx.closePath();
+    ctx.fillStyle = "#4b3422";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(p30[0], p30[1]);
+    ctx.lineTo(p33[0], p33[1]);
+    ctx.lineTo(p33[0], p33[1]+depth);
+    ctx.lineTo(p30[0], p30[1]+depth);
+    ctx.closePath();
+    ctx.fillStyle = "#3f2c1d";
+    ctx.fill();
+
+    // 上面
+    const wood = ctx.createLinearGradient(p00[0], p00[1], p33[0], p33[1]);
+    wood.addColorStop(0, "#7d5638");
+    wood.addColorStop(0.5, "#6b4a31");
+    wood.addColorStop(1, "#845a3a");
+    ctx.beginPath();
+    ctx.moveTo(p00[0], p00[1]);
+    ctx.lineTo(p30[0], p30[1]);
+    ctx.lineTo(p33[0], p33[1]);
+    ctx.lineTo(p03[0], p03[1]);
+    ctx.closePath();
+    ctx.fillStyle = wood;
+    ctx.fill();
+
+    // 木目っぽい線
+    ctx.save();
+    ctx.globalAlpha = 0.10;
+    ctx.strokeStyle = "#000";
+    for(let i=0;i<10;i++){
+      const t = i/9;
+      const ax = p00[0]*(1-t) + p03[0]*t;
+      const ay = p00[1]*(1-t) + p03[1]*t;
+      const bx = p30[0]*(1-t) + p33[0]*t;
+      const by = p30[1]*(1-t) + p33[1]*t;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawRod(sx,sy, heightPx, thickness, lit=false){
+    // 棒（円柱っぽい）
+    ctx.save();
+    const grad = ctx.createLinearGradient(sx-thickness, sy, sx+thickness, sy);
+    grad.addColorStop(0, lit ? "#b98a52" : "#815c37");
+    grad.addColorStop(0.5, lit ? "#e1b06f" : "#9a6a3b");
+    grad.addColorStop(1, lit ? "#8c653b" : "#6b4b2c");
+
+    // 本体
+    ctx.strokeStyle = "rgba(0,0,0,.35)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(sx-thickness, sy-heightPx, thickness*2, heightPx, thickness);
+    ctx.fill();
+    ctx.stroke();
+
+    // ハイライト
+    ctx.globalAlpha = lit ? 0.55 : 0.22;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.roundRect(sx-thickness*0.55, sy-heightPx+6, thickness*0.35, heightPx-12, thickness);
+    ctx.fill();
+
+    // 先端の丸
+    ctx.globalAlpha = 1;
+    const topY = sy-heightPx;
+    const cap = ctx.createRadialGradient(sx-2, topY-2, 2, sx, topY, thickness*2.2);
+    cap.addColorStop(0, lit ? "#ffd89a" : "#caa06a");
+    cap.addColorStop(1, lit ? "#6a4a2f" : "#4f3724");
+    ctx.fillStyle = cap;
+    ctx.beginPath();
+    ctx.ellipse(sx, topY, thickness*1.1, thickness*0.65, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawBall(cx, cy, r, color){
+    // 黒白の球：陰影付き
+    ctx.save();
+    const gx = cx - r*0.35, gy = cy - r*0.35;
+    const grad = ctx.createRadialGradient(gx, gy, r*0.15, cx, cy, r*1.2);
+    if(color==="black"){
+      grad.addColorStop(0, "#666");
+      grad.addColorStop(0.35, "#222");
+      grad.addColorStop(1, "#050505");
+    }else{
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.4, "#e7e7e7");
+      grad.addColorStop(1, "#bdbdbd");
+    }
+    // 影
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r*0.50, r*0.92, r*0.45, 0, 0, Math.PI*2);
+    ctx.fill();
+
+    // 本体
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.fill();
+
+    // 反射
+    ctx.globalAlpha = color==="black" ? 0.18 : 0.28;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(cx - r*0.28, cy - r*0.28, r*0.28, 0, Math.PI*2);
+    ctx.fill();
+
+    // 縁
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = "rgba(0,0,0,.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function redraw(){
+    rebuildColScreen();
+    drawBackground();
+    drawWoodBase();
+
+    // 棒と球の描画順：奥→手前（y+xの大きい順でそれっぽく）
+    const rods = [];
+    for(let y=0;y<N;y++){
+      for(let x=0;x<N;x++){
+        const col = x + N*y;
+        // 棒の根元位置
+        const [sx,sy] = proj(x-1.5, y-1.5, 0.08);
+        rods.push({x,y,col,sx,sy, key:(x+y)});
+      }
+    }
+    rods.sort((a,b)=> (a.key - b.key));
+
+    // 棒描画
+    for(const r of rods){
+      const lit = (r.col===hintMove);
+      drawRod(r.sx, r.sy+5, cv.clientHeight*0.33, 8, lit);
+    }
+
+    // 球描画：各セルをz低→高で
+    const pieces = [];
+    for(let y=0;y<N;y++){
+      for(let x=0;x<N;x++){
+        const col = x + N*y;
+        for(let z=0; z<heights[col]; z++){
+          const i = idx(x,y,z);
+          const b = bitAt(i);
+          const who = ((bb[0] & b) !== 0n) ? 0 : 1;
+          const [sx,sy] = proj(x-1.5, y-1.5, z+0.35);
+          pieces.push({sx,sy, who, depth:(x+y+z*0.2)});
+        }
+      }
+    }
+    pieces.sort((a,b)=> a.depth - b.depth);
+
+    const ballR = Math.min(cv.clientWidth, cv.clientHeight) * 0.033;
+    for(const p of pieces){
+      drawBall(p.sx, p.sy, ballR, p.who===0 ? "black" : "white");
+    }
+
+    // 最後の手を軽くマーク（列の上にリング）
+    if(lastMove !== -1){
+      const [lx,ly] = colToXY(lastMove);
+      const topZ = N + 0.2;
+      const [sx,sy] = proj(lx-1.5, ly-1.5, topZ);
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = "rgba(255,218,106,.9)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, ballR*1.25, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // ゲーム終了オーバーレイ
+    if(gameOver){
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0,0,cv.clientWidth, cv.clientHeight);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fff";
+      ctx.font = "800 22px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      const t = winner===2 ? "DRAW" : (winner===0 ? "BLACK WINS" : "WHITE WINS");
+      ctx.fillText(t, cv.clientWidth*0.5, cv.clientHeight*0.5);
+      ctx.restore();
+    }
+
+    // AI busy 표시
+    if(busyAI){
+      ctx.save();
+      ctx.globalAlpha = 0.10;
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0,0,cv.clientWidth, cv.clientHeight);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#fff";
+      ctx.font = "700 14px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("AI THINKING…", cv.clientWidth*0.5, 30);
+      ctx.restore();
+    }
+  }
+
+  // ====== 起動 ======
+  // Safariでの拡大抑止（ダブルタップなど）
+  document.addEventListener("gesturestart", (e)=>e.preventDefault());
+  document.addEventListener("dblclick", (e)=>e.preventDefault());
+
+  // roundRect polyfill-ish (iOS older)
+  if(!CanvasRenderingContext2D.prototype.roundRect){
+    CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){
+      r = Math.min(r, w/2, h/2);
+      this.beginPath();
+      this.moveTo(x+r, y);
+      this.arcTo(x+w, y, x+w, y+h, r);
+      this.arcTo(x+w, y+h, x, y+h, r);
+      this.arcTo(x, y+h, x, y, r);
+      this.arcTo(x, y, x+w, y, r);
+      this.closePath();
+      return this;
+    };
+  }
+
+  yaw.addEventListener("input", () => redraw());
+
+  updateUI();
+  resize();
+
+  // AIは白固定（後手）にしてある：黒(あなた)が置いたら自動でAI
+  // もし「先手AIにしたい」なら、ここを turn=1 から開始 + UI調整でOK。
+
+})();
+</script>
+</body>
+</html>
